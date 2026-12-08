@@ -32,6 +32,8 @@ const INLINE_CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
 const MATH_SPAN_RE = /\$\$[\s\S]*?\$\$|\$(?!\s)(?:\\.|[^$\n])*?(?<!\s)\$/g;
 const CJK_RE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[，。、；：？！（）《》「」【】…—]/u;
+const CJK_MATH_LIST_RE =
+  /^(?:[A-Za-z]|\d+(?:\.\d+)?)(?:[ \t]*[、，][ \t]*(?:[A-Za-z]|\d+(?:\.\d+)?))+$/;
 const LATEX_STRUCTURE_RE = /\\[a-zA-Z]+|[\^_]|\\\\/;
 // Function names a writer may legitimately spell out inside a formula.
 const MATH_WORDS = new Set([
@@ -248,10 +250,13 @@ function plausibleMathBody(body: string, tight: boolean): boolean {
   if (value.length > 60) return false;
 
   if (CJK_RE.test(value)) {
-    // "速度 = 路程/时间" is a formula a Chinese tutor writes; "5 和 " is the gap
-    // between two prices. Require the shape of an equation, tightly delimited,
-    // and keep it short.
-    return tight && value.length <= 40 && /[=+\-*/<>]/.test(value);
+    // Both 速度 = 路程/时间 and A、B、C are math. In $5、$10 the
+    // punctuation has no item after it inside the dollar pair.
+    return (
+      tight &&
+      value.length <= 40 &&
+      (/[=+\-*/<>]/.test(value) || CJK_MATH_LIST_RE.test(value))
+    );
   }
 
   // Latin prose gives itself away with words. `x + y`, `f(x)` and `E = mc` are

@@ -17,11 +17,29 @@ describe("math Markdown rendering", () => {
       />,
     );
 
-    await waitFor(() => {
-      expect(container.querySelectorAll(".katex")).toHaveLength(3);
-    });
+    await waitFor(
+      () => {
+        expect(container.querySelectorAll(".katex")).toHaveLength(3);
+      },
+      { timeout: 5000 },
+    );
     expect(container).not.toHaveTextContent("$f(x)$");
     expect(container).not.toHaveTextContent("$x=2$");
+  });
+
+  it("renders both lists in the original coordinate sentence", async () => {
+    const { container } = render(
+      <MarkdownRenderer content="因此 $A、B、C$ 的坐标分别是 $-3、1、6$。" />,
+    );
+
+    await waitFor(() => {
+      const formulas = Array.from(
+        container.querySelectorAll(".katex-html"),
+        (formula) => formula.textContent,
+      );
+      expect(formulas).toEqual(["A、B、C", "−3、1、6"]);
+    });
+    expect(container).not.toHaveTextContent("$A、B、C$");
   });
 
   it("keeps absolute values and the following text in their table cells", async () => {

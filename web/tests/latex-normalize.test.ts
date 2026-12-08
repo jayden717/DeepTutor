@@ -244,6 +244,17 @@ test("currency is escaped so remark-math cannot swallow it", () => {
     normalizeMathMarkup("Salaries: $52k mean, $48k median."),
     "Salaries: \\$52k mean, $48k median.",
   );
+  assert.equal(
+    normalizeMathMarkup("票价 $5、$10、$15。"),
+    "票价 \\$5、\\$10、$15。",
+  );
+});
+
+test("inline lists can use Chinese separators without an arithmetic operator", () => {
+  for (const input of ["$A、B、C$", "$3、1、6$", "$1.5， 2， 3$"]) {
+    assert.equal(hasInlineMathCandidate(input), true, input);
+    assert.equal(normalizeMathMarkup(input), input);
+  }
 });
 
 test("real formulas survive the same pass", () => {
