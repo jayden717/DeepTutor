@@ -24,6 +24,55 @@ describe("math Markdown rendering", () => {
     expect(container).not.toHaveTextContent("$x=2$");
   });
 
+  it("keeps absolute values and the following text in their table cells", async () => {
+    const content = [
+      "| 时间范围 | P 的坐标 | Q 的坐标 | 距离 |",
+      "| --- | --- | --- | --- |",
+      "| $1\\le t<4$ | $-3+t$ | $8-2t$ | $|11-3t|$ |",
+      "| $t\\ge 4$ | $5-t$ | $8-2t$ | $|3-t|$ |",
+      "",
+      "看到的条件 | 对应的做法",
+      "--- | ---",
+      "两点距离等于某个数 | 用 $|x_P-x_Q|$ 列方程；解完逐个检查是否在对应的时间段内。",
+    ].join("\n");
+    const { container } = render(<MarkdownRenderer content={content} />);
+
+    await waitFor(() => {
+      const rows = Array.from(container.querySelectorAll("tbody tr"));
+      expect(rows.map((row) => row.children.length)).toEqual([4, 4, 2]);
+      const distances = rows.map((row) => row.lastElementChild!);
+      const formulas = distances.map((cell) =>
+        cell.querySelector(".katex-html")?.textContent?.replace(/\u200b/g, ""),
+      );
+      expect(formulas).toEqual(["∣11−3t∣", "∣3−t∣", "∣xP−xQ∣"]);
+      expect(distances[2]).toHaveTextContent(
+        "列方程；解完逐个检查是否在对应的时间段内。",
+      );
+    });
+  });
+
+  it("preserves cell separators in price rows alongside table math", async () => {
+    const content = [
+      "| 左列 | 右列 |",
+      "| :--- | ---: |",
+      "| $5 | $10 |",
+      "| 函数值 | $\\left|x\\right|$ |",
+      "| 文字 | $\\text{a|b}$ |",
+      "| 双竖线 | $\\|x\\|$ |",
+    ].join("\n");
+    const { container } = render(<MarkdownRenderer content={content} />);
+
+    await waitFor(() => {
+      const rows = container.querySelectorAll("tbody tr");
+      expect(rows[0]?.children[0]).toHaveTextContent("$5");
+      expect(rows[0]?.children[1]).toHaveTextContent("$10");
+      expect(container.querySelectorAll(".katex")).toHaveLength(3);
+      expect(rows[1]?.querySelector(".katex-html")).toHaveTextContent("∣x∣");
+      expect(rows[2]?.querySelector(".katex-mathml mtext")).toHaveTextContent("a|b");
+      expect(rows[3]?.querySelector(".katex-mathml mrow")).toHaveTextContent("∥x∥");
+    });
+  });
+
   it("renders the formulas a model wrote without $ delimiters", async () => {
     const { container } = render(
       <MarkdownRenderer

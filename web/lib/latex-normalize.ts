@@ -24,6 +24,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Nodes } from "mdast";
 import { KATEX_COMMANDS, isKnownLatexCommand, isMathTriggerCommand } from "./latex-commands";
+import { repairMarkdownTableMath } from "./markdown-table";
 
 const FENCE_LINE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const INLINE_CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
@@ -787,7 +788,9 @@ export function normalizeMathMarkup(content: string): string {
     hasInlineMathCandidate(value) ||
     hasBareLatexTrigger(value);
   return wrapBareScriptMath(
-    mapMarkdownProse(value, (text) => normalizeProse(text, mathContext)),
+    mapMarkdownProse(value, (text) =>
+      repairMarkdownTableMath(normalizeProse(text, mathContext)),
+    ),
   );
 }
 
