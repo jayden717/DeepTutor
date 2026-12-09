@@ -32,6 +32,7 @@ def _structured(asset_dir: Path | None = None) -> ParsedDocument:
             },
             {"type": "text", "text": "Body", "page_idx": 0},
             {"type": "list", "list_items": ["one", "two"], "page_idx": 0},
+            {"type": "index", "list_items": ["- Unit", "  - Lesson"], "page_idx": 0},
             {
                 "type": "code",
                 "code_body": "print('ok')",
@@ -205,6 +206,7 @@ def test_sidecar_maps_structured_fields_and_positions(tmp_path: Path) -> None:
     assert block.heading == "Fixture"
     assert block.level == 1
     assert "one\ntwo" in block.content_template
+    assert "- Unit\n  - Lesson" in block.content_template
     assert "print('ok')" in block.content_template
     assert "Fixture code" in block.content_template
     assert "Code note" in block.content_template

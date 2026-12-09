@@ -12,13 +12,56 @@ one extra click; a false positive would permit the silent pull we are avoiding).
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ...base import ReadinessReport
+
+if TYPE_CHECKING:
+    from .config import MinerUConfig
 
 # MinerU's ModelScope/Hugging Face repositories are published by OpenDataLab.
 # A populated OpenDataLab namespace alone can contain unrelated models.
 _MODEL_REPO_PREFIXES = ("mineru", "pdf-extract-kit")
+
+
+def local_kit_path(cli_path: str) -> Path | None:
+    """Find the model verifier and parser in the selected MinerU installation."""
+    if not cli_path:
+        return None
+    cli = Path(cli_path)
+    if cli.name.casefold() not in {"mineru", "mineru.exe", "mineru-kit", "mineru-kit.exe"}:
+        return None
+    try:
+        cli = cli.absolute()
+        for candidate in (cli, cli.resolve()):
+            kit = candidate.with_name(f"mineru-kit{candidate.suffix}")
+            if kit.is_file() and os.access(kit, os.X_OK):
+                return kit
+    except (OSError, RuntimeError):
+        pass
+    return None
+
+
+def local_model_tier(config: MinerUConfig) -> str:
+    return "basic" if config.model_version == "pipeline" else "standard"
+
+
+def _kit_models_ready(kit: Path, tier: str) -> bool:
+    """Ask MinerU to verify the exact local assets used by this parsing tier."""
+    try:
+        result = subprocess.run(  # nosec B603 — executable adjacent to the configured CLI
+            [str(kit), "models", "verify", "--tier", tier],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
 
 
 def _is_mineru_model_dir(path: Path) -> bool:
@@ -99,7 +142,8 @@ def mineru_readiness(config) -> ReadinessReport:
     # Local mode.
     from .backend import local_cli_probe
 
-    if not local_cli_probe(config.local_cli_path).get("found"):
+    cli = local_cli_probe(config.local_cli_path)
+    if not cli.get("found"):
         return ReadinessReport(
             ready=False,
             reason="cli_missing",
@@ -110,7 +154,16 @@ def mineru_readiness(config) -> ReadinessReport:
             ),
         )
 
-    if config.allow_local_model_download or mineru_models_ready(config.model_download_source):
+    if config.allow_local_model_download:
+        return ReadinessReport(ready=True)
+
+    kit = local_kit_path(cli.get("path") or "")
+    weights_ready = (
+        _kit_models_ready(kit, local_model_tier(config))
+        if kit is not None
+        else mineru_models_ready(config.model_download_source)
+    )
+    if weights_ready:
         return ReadinessReport(ready=True)
 
     return ReadinessReport(
@@ -124,4 +177,4 @@ def mineru_readiness(config) -> ReadinessReport:
     )
 
 
-__all__ = ["mineru_models_ready", "mineru_readiness"]
+__all__ = ["local_kit_path", "local_model_tier", "mineru_models_ready", "mineru_readiness"]

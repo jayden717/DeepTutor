@@ -26,7 +26,7 @@ ATTEMPT_LEDGER_DIRNAME = "deeptutor_ingestion_attempts"
 FILTERED_LAYOUT_TYPES = frozenset({"footer", "header", "page_number"})
 PRESERVED_AUXILIARY_TYPES = frozenset({"aside_text", "page_footnote"})
 PRESERVED_SEMANTIC_TYPES = frozenset(
-    {"chart", "code", "equation", "image", "list", "table", "text"}
+    {"chart", "code", "equation", "image", "index", "list", "table", "text"}
 )
 PRESERVED_TYPES = PRESERVED_AUXILIARY_TYPES | PRESERVED_SEMANTIC_TYPES
 MULTIMODAL_TYPES = PRESERVED_TYPES - {"text"}

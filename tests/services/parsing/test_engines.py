@@ -688,6 +688,37 @@ def test_mineru_local_model_download_gate(monkeypatch: pytest.MonkeyPatch) -> No
     assert no_cli.reason == "cli_missing"
 
 
+@pytest.mark.parametrize(
+    "model_version, tier, exit_code",
+    [("pipeline", "basic", 0), ("vlm", "standard", 1)],
+)
+def test_mineru_modern_readiness_uses_selected_cli_tier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_version: str, tier: str, exit_code: int
+) -> None:
+    from deeptutor.services.parsing.engines.mineru import backend
+    from deeptutor.services.parsing.engines.mineru import readiness as rd
+    from deeptutor.services.parsing.engines.mineru.config import MinerUConfig
+
+    cli = tmp_path / "mineru.exe"
+    kit = tmp_path / "mineru-kit.exe"
+    kit.touch()
+    kit.chmod(0o755)
+    monkeypatch.setattr(backend, "local_cli_probe", lambda _: {"found": True, "path": str(cli)})
+    monkeypatch.setattr(rd, "mineru_models_ready", lambda _: True)
+
+    def verify(command, **_kwargs):
+        assert command == [str(kit), "models", "verify", "--tier", tier]
+        return subprocess.CompletedProcess(command, exit_code)
+
+    monkeypatch.setattr(rd.subprocess, "run", verify)
+
+    report = rd.mineru_readiness(MinerUConfig(mode="local", model_version=model_version))
+
+    assert report.ready == (exit_code == 0)
+    if exit_code:
+        assert report.reason == "models_missing"
+
+
 def test_pymupdf4llm_signature_tracks_image_knobs() -> None:
     parser = factory.get_parser("pymupdf4llm")
     from deeptutor.services.parsing.engines.pymupdf4llm.config import PyMuPDF4LLMConfig

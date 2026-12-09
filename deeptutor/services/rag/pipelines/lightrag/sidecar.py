@@ -208,9 +208,16 @@ def build_ir(manifest: dict[str, Any], bundle: Path):
             value = _text(item)
             if value:
                 current_lines.append(value)
-        elif kind == "list":
+        elif kind in {"list", "index"}:
             values = item.get("list_items")
-            value = "\n".join(_strings(values)) if isinstance(values, list) else _text(item)
+            if (
+                kind == "index"
+                and isinstance(values, list)
+                and all(isinstance(line, str) for line in values)
+            ):
+                value = "\n".join(values)
+            else:
+                value = "\n".join(_strings(values)) if isinstance(values, list) else _text(item)
             if value:
                 current_lines.append(value)
         elif kind == "code":

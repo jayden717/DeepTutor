@@ -6,6 +6,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
+import json
 import logging
 import math
 import os
@@ -16,12 +17,13 @@ import sys
 import tempfile
 import time
 from uuid import uuid4
+from zipfile import ZipFile
 
 from deeptutor.services.file_io import atomic_write_json
 from deeptutor.services.parsing.cache import load_ir
 
 from ._process import ProcessTreeNotSettled, cli_process
-from .formats import MINERU_SUPPORTED_FORMATS
+from .formats import MINERU_OFFICE_FORMATS, MINERU_SUPPORTED_FORMATS
 
 # Minimum seconds between on_output callbacks. MinerU's CLI emits tqdm-style
 # progress that universal-newline decoding turns into many lines per second;
@@ -128,12 +130,33 @@ def check_mineru_installed():
     return None
 
 
+def _unpack_kit_result(archive_path: Path, output: Path) -> None:
+    """Unpack MinerU 4's local result and render DeepTutor's structured input."""
+    with ZipFile(archive_path) as archive:
+        archive.extractall(output)
+
+    try:
+        from mineru.parser.base import ParseResult
+        from mineru.render import RenderFormat, render
+    except ImportError:
+        # An externally configured CLI may live in its own Python environment.
+        # Its bundle still provides Markdown and source images.
+        return
+
+    middle = ParseResult.from_json((output / "middle_json.json").read_text(encoding="utf-8"))
+    content_list = render(middle.middle_json, RenderFormat.CONTENT_LIST)
+    (output / "mineru_content_list.json").write_text(
+        json.dumps(content_list, ensure_ascii=False), encoding="utf-8"
+    )
+
+
 def parse_document_with_mineru_result(
     source_path: str,
     output_base_dir: str | None = None,
     on_output: Callable[[str], None] | None = None,
     cli_command: str | None = None,
     extra_env: dict[str, str] | None = None,
+    kit_tier: str | None = None,
 ) -> LocalParseResult:
     """Parse with MinerU and report *why* a failure happened.
 
@@ -150,6 +173,7 @@ def parse_document_with_mineru_result(
             multi-minute subprocess. Called from this thread.
         cli_command: Explicit MinerU executable to run (the validated
             ``local_cli_path`` setting). None = auto-detect from PATH.
+        kit_tier: Parsing tier for MinerU 4's local ``mineru-kit`` command.
         extra_env: Env vars merged over os.environ for the subprocess (e.g.
             MINERU_MODEL_SOURCE / HF_ENDPOINT so a lazy first-parse model
             download honors the configured source and mirror).
@@ -223,7 +247,24 @@ def parse_document_with_mineru_result(
     interruption_detail = ""
     result = LocalParseResult.failure(LocalParseReason.EXCEPTION, "parse interrupted")
     try:
-        cmd = [mineru_cmd, "-p", str(source_file), "-o", str(temp_output)]
+        kit_archive = attempt / "parsed.zip"
+        if kit_tier is None:
+            cmd = [mineru_cmd, "-p", str(source_file), "-o", str(temp_output)]
+        else:
+            tier = "flash" if suffix in MINERU_OFFICE_FORMATS else kit_tier
+            cmd = [
+                mineru_cmd,
+                "parse",
+                str(source_file),
+                "-p",
+                "all",
+                "-o",
+                str(kit_archive),
+                "-f",
+                "zip",
+                "--tier",
+                tier,
+            ]
 
         print(f"🔧 Executing command: {' '.join(cmd)}")
 
@@ -337,6 +378,9 @@ def parse_document_with_mineru_result(
             return result
 
         print("✓ MinerU parsing completed!")
+
+        if kit_tier is not None and kit_archive.is_file():
+            _unpack_kit_result(kit_archive, temp_output)
 
         generated_folders = sorted(temp_output.iterdir())
 

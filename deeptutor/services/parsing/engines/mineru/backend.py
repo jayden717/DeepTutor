@@ -200,6 +200,7 @@ def _parse_local(
     """Local-CLI branch: delegate to the existing subprocess parser and return
     the deterministic output directory it writes to (``<base>/<stem>``)."""
     from .models import model_env_overrides, render_env_overrides
+    from .readiness import local_kit_path, local_model_tier
 
     cli_command = None
     if (config.local_cli_path or "").strip():
@@ -234,13 +235,17 @@ def _parse_local(
     # Only the local CLI renders pages in this process tree; cloud mode never
     # does, so the Windows render-thread guard belongs on this branch alone.
     subprocess_env = {**download_env, **render_env_overrides()}
+    kit = local_kit_path(cli_command or "")
+    if kit is not None and not config.allow_local_model_download:
+        subprocess_env["MINERU_MODEL_SOURCE"] = "local"
 
     logger.info("Parsing %s via local MinerU CLI (%s)", source_path.name, cli_command or "PATH")
     result = parse_document_with_mineru_result(
         str(source_path),
         str(output_base),
         on_output=on_output,
-        cli_command=cli_command,
+        cli_command=str(kit) if kit is not None else cli_command,
+        kit_tier=local_model_tier(config) if kit is not None else None,
         extra_env=subprocess_env,
     )
     if not result.ok:

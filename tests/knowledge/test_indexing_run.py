@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from threading import get_ident
 from types import SimpleNamespace
 
 import pytest
@@ -281,15 +282,19 @@ async def test_readiness_is_local_and_cancel_requires_writable_owned_task(tmp_pa
     from deeptutor.services.parsing.engines import factory
 
     resource = SimpleNamespace(name="kb", base_dir=tmp_path)
+    request_thread = get_ident()
+
+    def check_readiness(_config):
+        assert get_ident() != request_thread
+        return base.ReadinessReport(False, "models_missing", "Download models explicitly.")
+
     monkeypatch.setattr(knowledge, "resolve_kb", lambda name: resource)
     monkeypatch.setattr(
         factory,
         "get_parser",
         lambda name: SimpleNamespace(
             resolve_config=lambda: SimpleNamespace(mode="local", device="cpu"),
-            is_ready=lambda config: base.ReadinessReport(
-                False, "models_missing", "Download models explicitly."
-            ),
+            is_ready=check_readiness,
             supported_formats=lambda: {".pdf"},
         ),
     )
